@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Shanghai Racer V2 — Night City</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body { overflow: hidden; background: #050811; color: #fff; }
+  canvas { display: block; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+
+  /* Верхняя левая панель */
+  #info {
+    position: absolute; top: 20px; left: 20px;
+    background: rgba(10, 16, 30, 0.75); border: 1px solid rgba(0, 255, 255, 0.35);
+    padding: 12px 18px; border-radius: 12px; backdrop-filter: blur(8px);
+    box-shadow: 0 0 20px rgba(0, 255, 255, 0.15);
+  }
+  #veh-name { font-size: 20px; font-weight: 800; color: #00ffff; text-transform: uppercase; letter-spacing: 1px; }
+  #district { font-size: 13px; color: #ff66cc; margin-top: 4px; font-weight: 600; }
+
+  /* Выбор транспорта справа */
+  #garage {
+    position: absolute; top: 20px; right: 20px; pointer-events: auto;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .v-btn {
+    background: rgba(12, 18, 34, 0.85); border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #cbd5e1; padding: 10px 16px; border-radius: 10px; cursor: pointer;
+    font-size: 13px; font-weight: 700; text-align: left; transition: 0.2s;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .v-btn:hover { border-color: #00ffff; color: #fff; transform: translateX(-3px); }
+  .v-btn.active {
+    background: linear-gradient(90deg, rgba(0,255,255,0.25), rgba(255,0,170,0.25));
+    border-color: #00ffff; color: #fff; box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);
+  }
+  .key-badge {
+    background: rgba(255,255,255,0.15); padding: 2px 7px; border-radius: 5px; font-size: 11px; color: #00ffff;
+  }
+
+  /* Спидометр снизу */
+  #speed-box {
+    position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 16, 30, 0.8); border: 1px solid rgba(255, 0, 170, 0.4);
+    padding: 12px 32px; border-radius: 20px; text-align: center; backdrop-filter: blur(8px);
+    box-shadow: 0 0 25px rgba(255, 0, 170, 0.2);
+  }
+  #speed-val { font-size: 42px; font-weight: 900; color: #fff; line-height: 1; text-shadow: 0 0 12px #00ffff; }
+  #speed-unit { font-size: 12px; color: #94a3b8; letter-spacing: 2px; margin-top: 2px; }
+  #nitro-bar { width: 160px; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; margin: 8px auto 0; overflow: hidden; }
+  #nitro-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #00ffff, #ff00aa); transition: width 0.1s; }
+
+  /* Мини-карта */
+  #minimap {
+    position: absolute; bottom: 24px; left: 24px;
+    border: 2px solid rgba(0, 255, 255, 0.45); border-radius: 14px;
+    background: rgba(6, 10, 20, 0.85); box-shadow: 0 0 20px rgba(0,0,0,0.6);
+  }
+
+  /* Подсказки управления */
+  #controls {
+    position: absolute; bottom: 24px; right: 24px;
+    background: rgba(10, 16, 30, 0.7); border: 1px solid rgba(255,255,255,0.12);
+    padding: 10px 14px; border-radius: 10px; font-size: 12px; color: #94a3b8; line-height: 1.6;
+  }
+  #controls b { color: #00ffff; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="info">
+    <div id="veh-name">Loncin XWolf 300</div>
+    <div id="district">Район: Набережная Вайтань</div>
+  </div>
+
+    <div id="touch-ui" style="position:fixed;inset:0;pointer-events:none;z-index:20;">
+    <div style="position:absolute;bottom:22px;left:22px;display:flex;gap:12px;pointer-events:auto;">
+      <button id="t-left" style="width:62px;height:62px;border-radius:50%;background:rgba(15,23,42,0.75);border:2px solid #00ffff;color:#00ffff;font-size:24px;font-weight:bold;">◀</button>
+      <button id="t-right" style="width:62px;height:62px;border-radius:50%;background:rgba(15,23,42,0.75);border:2px solid #00ffff;color:#00ffff;font-size:24px;font-weight:bold;">▶</button>
+    </div>
+    <div style="position:absolute;bottom:22px;right:22px;display:flex;gap:12px;align-items:flex-end;pointer-events:auto;">
+      <button id="t-nitro" style="width:54px;height:54px;border-radius:50%;background:rgba(255,0,170,0.35);border:2px solid #ff00aa;color:#fff;font-size:12px;font-weight:800;">NITRO</button>
+      <button id="t-brake" style="width:58px;height:58px;border-radius:50%;background:rgba(225,29,72,0.35);border:2px solid #f43f5e;color:#fff;font-size:18px;font-weight:bold;">▼</button>
+      <button id="t-gas" style="width:68px;height:68px;border-radius:50%;background:rgba(16,185,129,0.35);border:2px solid #10b981;color:#fff;font-size:22px;font-weight:bold;">▲</button>
+    </div>
+  </div>
+
+<div id="garage">
+    <button class="v-btn active" data-id="0"><span class="key-badge">1</span> Loncin XWolf 300</button>
+    <button class="v-btn" data-id="1"><span class="key-badge">2</span> Loncin XWolf 700</button>
+    <button class="v-btn" data-id="2"><span class="key-badge">3</span> Питбайк 140cc</button>
+    <button class="v-btn" data-id="3"><span class="key-badge">4</span> Спорткар GT</button>
+  </div>
+
+  <canvas id="minimap" width="160" height="160"></canvas>
+
+  <div id="speed-box">
+    <div id="speed-val">0</div>
+    <div id="speed-unit">КМ/Ч</div>
+    <div id="nitro-bar"><div id="nitro-fill"></div></div>
+  </div>
+
+  <div id="controls">
+    <b>WASD / Стрелки</b> — Газ / Руль<br>
+    <b>Shift / Пробел</b> — Нитро-ускорение<br>
+    <b>C</b> — Смена камеры | <b>R</b> — Сброс на дорогу
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="world.js"></script>
+<script src="vehicles.js"></script>
+<script src="city_life.js"></script>
+<script src="zones.js"></script>
+<script src="night_market.js"></script>
+<script src="main.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+</script>
+</body>
+</html>
