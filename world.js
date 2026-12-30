@@ -247,7 +247,226 @@ window.World = (function() {
         }
         return null;
     }
+    // Генератор яркой текстуры окон для небоскрёбов
+    function createWindowTex(bgHex, winHex) {
+        const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bgHex; ctx.fillRect(0, 0, 128, 256);
+        ctx.fillStyle = winHex;
+        for (let y = 6; y < 252; y += 10) {
+            for (let x = 6; x < 124; x += 12) {
+                if ((x * 7 + y * 13) % 5 !== 0) ctx.fillRect(x, y, 7, 5);
+            }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 8);
+        return tex;
+    }
+
+    function buildShanghaiLandmarks(scene) {
+        const stMat = new THREE.MeshStandardMaterial({ map: createWindowTex('#0c2442', '#7dd3fc'), emissive: 0x0ea5e9, emissiveMap: createWindowTex('#000000', '#38bdf8'), emissiveIntensity: 0.75, roughness: 0.2 });
+        const swfcMat = new THREE.MeshStandardMaterial({ map: createWindowTex('#172554', '#93c5fd'), emissive: 0x3b82f6, emissiveMap: createWindowTex('#000000', '#60a5fa'), emissiveIntensity: 0.75, roughness: 0.2 });
+        const jmMat = new THREE.MeshStandardMaterial({ map: createWindowTex('#27201c', '#fde047'), emissive: 0xf59e0b, emissiveMap: createWindowTex('#000000', '#fbbf24'), emissiveIntensity: 0.8, roughness: 0.25 });
+        const neonCyan = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+        const neonGold = new THREE.MeshBasicMaterial({ color: 0xffd700 });
+
+        // 1. Шанхайская башня (632м) — на берегу с телебашней (z = -130)
+        const stGroup = new THREE.Group();
+        for (let i = 0; i < 18; i++) {
+            const sc = 1 - i * 0.026;
+            const seg = new THREE.Mesh(new THREE.CylinderGeometry(18 * sc, 18.5 * sc, 14.5, 6), stMat);
+            seg.position.y = i * 14 + 7; seg.rotation.y = i * 0.11;
+            stGroup.add(seg);
+            if (i % 2 === 0) {
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(18.4 * sc, 0.45, 6, 6), neonCyan);
+                ring.rotation.set(Math.PI / 2, 0, i * 0.11); ring.position.y = i * 14;
+                stGroup.add(ring);
+            }
+        }
+        stGroup.position.set(145, 0, -130); scene.add(stGroup); addBoxCollider(145, -130, 38, 38);
+
+        // 2. SWFC «Открывашка» (492м) — рядом с телебашней
+        const swfc = new THREE.Group();
+        const bodyLow = new THREE.Mesh(new THREE.BoxGeometry(30, 165, 30), swfcMat); bodyLow.position.y = 82.5;
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(6, 36, 26), swfcMat); legL.position.set(-11, 183, 0);
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(6, 36, 26), swfcMat); legR.position.set(11, 183, 0);
+        const topBridge = new THREE.Mesh(new THREE.BoxGeometry(28, 8, 26), swfcMat); topBridge.position.set(0, 203, 0);
+        const rim = new THREE.Mesh(new THREE.BoxGeometry(17.5, 34.5, 26.8), neonCyan);
+        const innerCut = new THREE.Mesh(new THREE.BoxGeometry(15.5, 32.5, 27.2), new THREE.MeshBasicMaterial({ color: 0x050814 }));
+        rim.position.set(0, 183, 0); innerCut.position.set(0, 183, 0);
+        swfc.add(bodyLow, legL, legR, topBridge, rim, innerCut);
+        swfc.position.set(60, 0, -135); scene.add(swfc); addBoxCollider(60, -135, 32, 32);
+
+        // 3. Башня Цзинь Мао (421м) — золотая пагода на том же берегу
+        const jm = new THREE.Group();
+        for (let t = 0; t < 7; t++) {
+            const w = 28 - t * 2.8, h = 21;
+            const tier = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), jmMat); tier.position.y = t * h + h / 2;
+            const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 1, 0.9, w + 1), neonGold); trim.position.y = (t + 1) * h;
+            jm.add(tier, trim);
+        }
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(2.4, 34, 8), neonGold); spire.position.y = 164;
+        jm.add(spire); jm.position.set(-40, 0, -130); scene.add(jm); addBoxCollider(-40, -130, 30, 30);
+    }
+
+    
+   
+
+    // --- ШАГ 3: СТАРЫЙ ГОРОД С КИТАЙСКИМИ КРЫШАМИ, ФОНАРИКАМИ И ЛЮДЬМИ ---
+    function buildOldTownWithPeople(scene) {
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.3 });
+        const lanternMat = new THREE.MeshBasicMaterial({ color: 0xff2a00 });
+
+        // Традиционные китайские домики-пагоды и красные фонари на южном берегу (z < -70)
+        for (let i = 0; i < GRID; i++) {
+            const ox = -HALF + i * STEP + 45;
+            const oz = -140;
+            if (Math.abs(ox) > HALF - 40) continue;
+
+            for (let k = -1; k <= 1; k += 2) {
+                const house = new THREE.Group();
+                const base = new THREE.Mesh(new THREE.BoxGeometry(16, 7.5, 14), wallMat);
+                base.position.y = 3.75;
+                // Двухъярусная загнутая крыша-пагода
+                const roof1 = new THREE.Mesh(new THREE.ConeGeometry(13.5, 4.2, 4), roofMat);
+                roof1.position.y = 9.4; roof1.rotation.y = Math.PI / 4;
+                const roof2 = new THREE.Mesh(new THREE.ConeGeometry(9.5, 3.5, 4), roofMat);
+                roof2.position.y = 12.6; roof2.rotation.y = Math.PI / 4;
+                const trim = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.45, 14.6), goldMat);
+                trim.position.y = 7.5;
+                house.add(base, roof1, roof2, trim);
+
+                // Красные китайские фонарики по углам крыши
+                [-7.5, 7.5].forEach(lx => {
+                    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), lanternMat);
+                    lantern.position.set(lx, 6.6, 7.2);
+                    house.add(lantern);
+                });
+
+                house.position.set(ox + k * 11, 0, oz);
+                scene.add(house);
+                addBoxCollider(ox + k * 11, oz, 17, 15);
+            }
+        }
+
+        // Люди (пешеходы) на улицах Старого города и у ларьков
+        const clothColors = [0xef4444, 0x3b82f6, 0xfbbf24, 0x10b981, 0xa855f7, 0xf4f4f5];
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.6 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+
+        for (let p = 0; p < 70; p++) {
+            const person = new THREE.Group();
+            const cMat = new THREE.MeshStandardMaterial({ color: clothColors[p % clothColors.length], roughness: 0.7 });
+            const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, 0.28), pantsMat);
+            legs.position.y = 0.425;
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.75, 0.32), cMat);
+            torso.position.y = 1.22;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), skinMat);
+            head.position.y = 1.82;
+            person.add(legs, torso, head);
+
+            const px = (Math.random() - 0.5) * (HALF * 1.6);
+            const pz = -68 - Math.random() * 140;
+            person.position.set(px, 0, pz);
+            person.rotation.y = Math.random() * Math.PI * 2;
+            scene.add(person);
+        }
+    }
+
+        function buildStreetStallsAndTowers(scene) {
+        const citiMat = new THREE.MeshStandardMaterial({ map: createWindowTex('#0f172a', '#60a5fa'), emissive: 0x2563eb, emissiveMap: createWindowTex('#000000', '#3b82f6'), emissiveIntensity: 0.85, roughness: 0.2 });
+        const bocomMat = new THREE.MeshStandardMaterial({ map: createWindowTex('#1e1b4b', '#c084fc'), emissive: 0x9333ea, emissiveMap: createWindowTex('#000000', '#a855f7'), emissiveIntensity: 0.8, roughness: 0.2 });
+
+        // Доп. высотки тоже на берегу с телебашней (z = -120)
+        const citi = new THREE.Mesh(new THREE.BoxGeometry(26, 150, 22), citiMat);
+        citi.position.set(225, 75, -120);
+        const citiScreen = new THREE.Mesh(new THREE.PlaneGeometry(21, 105), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        citiScreen.position.set(225, 75, -108.8);
+        scene.add(citi, citiScreen); addBoxCollider(225, -120, 28, 24);
+
+        const bocom = new THREE.Mesh(new THREE.CylinderGeometry(12, 14, 138, 8), bocomMat);
+        bocom.position.set(-145, 69, -120);
+        scene.add(bocom); addBoxCollider(-145, -120, 26, 26);
+
+        // Встроенные в дома ларьки вдоль улиц
+        const stallColors = [0xff4500, 0x00e5ff, 0xffd700, 0xff1493, 0x22c55e];
+        const darkWall = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+        const counterMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+        for (let i = 0; i < GRID; i++) {
+            for (let j = 0; j < GRID; j++) {
+                const bx = -HALF + i * STEP + 45, bz = -HALF + j * STEP + 45;
+                if (Math.abs(bz) < RIVER_HALF + 35 || Math.abs(bx) > HALF - 40) continue;
+                for (let s = 0; s < 2; s++) {
+                    const col = stallColors[(i + j + s) % stallColors.length];
+                    const stall = new THREE.Group();
+                    const recess = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.6, 1.4), darkWall); recess.position.set(0, 1.8, 0);
+                    const glow = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 2.8), new THREE.MeshBasicMaterial({ color: col })); glow.position.set(0, 1.9, 0.72);
+                    const awning = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.25, 2.2), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })); awning.position.set(0, 3.5, 1.2); awning.rotation.x = 0.25;
+                    const sign = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.75, 0.25), new THREE.MeshBasicMaterial({ color: 0xffffff })); sign.position.set(0, 4.2, 0.85);
+                    const counter = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.05, 0.9), counterMat); counter.position.set(0, 0.52, 1.1);
+                    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.8, 10), counterMat); table.position.set((s === 0 ? -2.2 : 2.2), 0.4, 2.6);
+                    stall.add(recess, glow, awning, sign, counter, table);
+                    stall.position.set(bx + (s === 0 ? -12 : 12), 0, bz - 24.6); stall.rotation.y = Math.PI;
+                    scene.add(stall);
+                }
+            }
+        }
+    }
+
+    function buildOldTownWithPeople(scene) {
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0x450a0a, emissiveIntensity: 0.4, roughness: 0.6 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.5 });
+        const lanternMat = new THREE.MeshBasicMaterial({ color: 0xff3b00 });
+
+        // Старый город на противоположном от Телебашни берегу (Набережная Вайтань, z = +115)
+        for (let i = 0; i < GRID; i++) {
+            const ox = -HALF + i * STEP + 45, oz = 115;
+            if (Math.abs(ox) > HALF - 40) continue;
+            for (let k = -1; k <= 1; k += 2) {
+                const house = new THREE.Group();
+                const base = new THREE.Mesh(new THREE.BoxGeometry(16, 7.5, 14), wallMat); base.position.y = 3.75;
+                const roof1 = new THREE.Mesh(new THREE.ConeGeometry(13.5, 4.2, 4), roofMat); roof1.position.y = 9.4; roof1.rotation.y = Math.PI / 4;
+                const roof2 = new THREE.Mesh(new THREE.ConeGeometry(9.5, 3.5, 4), roofMat); roof2.position.y = 12.6; roof2.rotation.y = Math.PI / 4;
+                const trim = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.45, 14.6), goldMat); trim.position.y = 7.5;
+                house.add(base, roof1, roof2, trim);
+                [-7.5, 7.5].forEach(lx => {
+                    const l1 = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 8), lanternMat); l1.position.set(lx, 6.6, 7.2);
+                    const l2 = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 8), lanternMat); l2.position.set(lx, 6.6, -7.2);
+                    house.add(l1, l2);
+                });
+                house.position.set(ox + k * 11, 0, oz); scene.add(house); addBoxCollider(ox + k * 11, oz, 17, 15);
+            }
+        }
+
+        // 80 ярких пешеходов в Старом городе (z > +65)
+        const clothColors = [0xef4444, 0x3b82f6, 0xfbbf24, 0x10b981, 0xa855f7, 0xffffff];
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+        for (let p = 0; p < 80; p++) {
+            const person = new THREE.Group();
+            const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, 0.28), pantsMat); legs.position.y = 0.425;
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.75, 0.32), new THREE.MeshStandardMaterial({ color: clothColors[p % clothColors.length], roughness: 0.6 })); torso.position.y = 1.22;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), skinMat); head.position.y = 1.82;
+            person.add(legs, torso, head);
+            person.position.set((Math.random() - 0.5) * (HALF * 1.6), 0, 68 + Math.random() * 140);
+            person.rotation.y = Math.random() * Math.PI * 2;
+            scene.add(person);
+        }
+    }
+
+const prevBuild = build;
+    build = function(scene) {
+        const res = prevBuild(scene);
+        buildShanghaiLandmarks(scene);
+        buildStreetStallsAndTowers(scene);
+        buildOldTownWithPeople(scene);
+        return res;
+    };
 
     return { build, getSurfaceY, resolveCollisions, addBoxCollider, GRID, STEP, HALF, RIVER_HALF, bridgeXs, getRampData };
 })();
+
 
